@@ -28,14 +28,18 @@ func parseDuration(s string) (time.Duration, error) {
 
 // YAMLConfig represents the YAML configuration file format (mirrors dex's config format)
 type YAMLConfig struct {
-	Issuer   string   `yaml:"issuer" json:"issuer"`
-	Storage  Storage  `yaml:"storage" json:"storage"`
-	Web      Web      `yaml:"web" json:"web"`
-	GRPC     GRPC     `yaml:"grpc" json:"grpc"`
-	OAuth2   OAuth2   `yaml:"oauth2" json:"oauth2"`
-	Expiry   Expiry   `yaml:"expiry" json:"expiry"`
-	Logger   Logger   `yaml:"logger" json:"logger"`
-	Frontend Frontend `yaml:"frontend" json:"frontend"`
+	Issuer  string  `yaml:"issuer" json:"issuer"`
+	Storage Storage `yaml:"storage" json:"storage"`
+	Web     Web     `yaml:"web" json:"web"`
+	GRPC    GRPC    `yaml:"grpc" json:"grpc"`
+	OAuth2  OAuth2  `yaml:"oauth2" json:"oauth2"`
+	Expiry  Expiry  `yaml:"expiry" json:"expiry"`
+	Logger  Logger  `yaml:"logger" json:"logger"`
+
+	// SigningAlgorithm is the JWS algorithm of newly generated signing keys: RS256
+	// (default), ES256, or ML-DSA-44, ML-DSA-65 and ML-DSA-87 on Go 1.27 builds.
+	SigningAlgorithm string   `yaml:"signingAlgorithm" json:"signingAlgorithm"`
+	Frontend         Frontend `yaml:"frontend" json:"frontend"`
 
 	// StaticConnectors are user defined connectors specified in the config file
 	StaticConnectors []Connector `yaml:"connectors" json:"connectors"`
