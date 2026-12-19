@@ -30,6 +30,7 @@ require (
 )
 
 require (
+	filippo.io/mldsa v1.0.0
 	github.com/DeRuina/timberjack v1.4.2
 	github.com/Microsoft/go-winio v0.6.2
 	github.com/awnumar/memguard v0.23.0

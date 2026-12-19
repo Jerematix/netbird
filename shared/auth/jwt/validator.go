@@ -44,12 +44,14 @@ type JSONWebKey struct {
 	Kty string   `json:"kty"`
 	Kid string   `json:"kid"`
 	Use string   `json:"use"`
+	Alg string   `json:"alg"`
 	N   string   `json:"n"`
 	E   string   `json:"e"`
 	Crv string   `json:"crv"`
 	X   string   `json:"x"`
 	Y   string   `json:"y"`
 	X5c []string `json:"x5c"`
+	Pub string   `json:"pub"`
 }
 
 // KeyFetcher is a function that retrieves JWKS keys directly (e.g., from Dex storage)
@@ -65,6 +67,16 @@ type Validator struct {
 	keyFetcher               KeyFetcher
 	keys                     *Jwks
 	lastForcedRefresh        time.Time
+}
+
+// validSigningMethods are the JWS algorithms a token may use. Keys come from a public
+// JWKS, so "none" and HMAC are never valid; listing them explicitly keeps a future
+// key type from widening the set by accident.
+var validSigningMethods = []string{
+	"RS256", "RS384", "RS512",
+	"PS256", "PS384", "PS512",
+	"ES256", "ES384", "ES512",
+	"ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
 }
 
 var (
@@ -213,6 +225,7 @@ func (v *Validator) ValidateAndParse(ctx context.Context, token string) (*jwt.To
 	parsedToken, err := jwt.Parse(
 		token,
 		v.getKeyFunc(ctx),
+		jwt.WithValidMethods(validSigningMethods),
 		jwt.WithAudience(v.audienceList...),
 		jwt.WithIssuer(v.issuer),
 		jwt.WithIssuedAt(),
@@ -270,6 +283,17 @@ func getPublicKey(token *jwt.Token, jwks *Jwks) (interface{}, error) {
 	for k := range jwks.Keys {
 		if token.Header["kid"] != jwks.Keys[k].Kid {
 			continue
+		}
+
+		if jwks.Keys[k].Kty == akpKeyType {
+			key, err := getPublicKeyFromAKP(jwks.Keys[k], token.Method.Alg())
+			if errors.Is(err, errAKPAlgMismatch) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			return key, nil
 		}
 
 		if len(jwks.Keys[k].X5c) != 0 {
