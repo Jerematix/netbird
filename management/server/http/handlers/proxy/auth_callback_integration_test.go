@@ -22,6 +22,7 @@ import (
 	activitymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/activity/manager"
 	nbproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
+	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
 	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
 	nbcache "github.com/netbirdio/netbird/management/server/cache"
 	"github.com/netbirdio/netbird/management/server/store"
@@ -258,11 +259,9 @@ func (m testSessionCodeManager) ClusterSupportsSessionCode(_ context.Context, _ 
 func createTestReverseProxies(t *testing.T, ctx context.Context, testStore store.Store) {
 	t.Helper()
 
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	keyPair, err := sessionkey.GenerateKeyPair()
 	require.NoError(t, err)
-
-	pubKey := base64.StdEncoding.EncodeToString(pub)
-	privKey := base64.StdEncoding.EncodeToString(priv)
+	pubKey, privKey := keyPair.PublicKey, keyPair.PrivateKey
 
 	testProxy := &service.Service{
 		ID:           "testProxyId",

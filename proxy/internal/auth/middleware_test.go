@@ -75,7 +75,7 @@ func TestAddDomain_ValidKey(t *testing.T) {
 
 	assert.True(t, exists, "domain should be registered")
 	assert.Len(t, config.Schemes, 1)
-	assert.Equal(t, ed25519.PublicKeySize, len(config.SessionPublicKey))
+	assert.Equal(t, kp.PublicKey, base64.StdEncoding.EncodeToString(config.SessionPublicKey.Bytes()))
 	assert.Equal(t, time.Hour, config.SessionExpiration)
 }
 
@@ -148,8 +148,7 @@ func TestAddDomain_OverwritesPreviousConfig(t *testing.T) {
 	config := mw.domains["example.com"]
 	mw.domainsMux.RUnlock()
 
-	pubKeyBytes, _ := base64.StdEncoding.DecodeString(kp2.PublicKey)
-	assert.Equal(t, ed25519.PublicKey(pubKeyBytes), config.SessionPublicKey, "should use the latest key")
+	assert.Equal(t, kp2.PublicKey, base64.StdEncoding.EncodeToString(config.SessionPublicKey.Bytes()), "should use the latest key")
 	assert.Equal(t, 2*time.Hour, config.SessionExpiration)
 }
 
@@ -530,15 +529,20 @@ func TestProtect_SchemeAuthRedirectsWithCookie(t *testing.T) {
 	assert.True(t, sessionCookie.HttpOnly)
 	assert.True(t, sessionCookie.Secure)
 	assert.Equal(t, http.SameSiteLaxMode, sessionCookie.SameSite)
-}
 
-func TestSetSessionCookieHasRootPath(t *testing.T) {
-	w := httptest.NewRecorder()
-	setSessionCookie(w, "test-token", time.Hour)
-
-	cookies := w.Result().Cookies()
-	require.Len(t, cookies, 1)
-	assert.Equal(t, "/", cookies[0].Path, "session cookie must be scoped to root so it applies to all paths")
+	require.Len(t, cookies, 2, "an ML-DSA-65 token takes two cookies")
+	status := func(cookies []*http.Cookie) int {
+		scheme.authFn = func(*http.Request) (string, string, error) { return "", "pin", nil }
+		req := httptest.NewRequest(http.MethodGet, "http://example.com/somepath", nil)
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	assert.Equal(t, http.StatusOK, status(cookies), "the cookies from the login must open the service")
+	assert.Equal(t, http.StatusUnauthorized, status(cookies[:1]), "half a token opens nothing")
 }
 
 func TestProtect_FailedAuthDoesNotSetCookie(t *testing.T) {
@@ -628,21 +632,15 @@ func TestProtect_InvalidTokenFromSchemeReturns400(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
-func TestAddDomain_RandomBytes32NotEd25519(t *testing.T) {
+func TestAddDomain_Ed25519KeyIsRefused(t *testing.T) {
 	mw := NewMiddleware(log.StandardLogger(), nil, nil)
 
-	// 32 random bytes that happen to be valid base64 and correct size
-	// but are actually a valid ed25519 public key length-wise.
-	// This should succeed because ed25519 public keys are just 32 bytes.
-	randomBytes := make([]byte, ed25519.PublicKeySize)
-	_, err := rand.Read(randomBytes)
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 
-	key := base64.StdEncoding.EncodeToString(randomBytes)
 	scheme := &stubScheme{method: auth.MethodPIN, promptID: "pin"}
-
-	err = mw.AddDomain("example.com", []Scheme{scheme}, key, time.Hour, "", "", nil, false, nil)
-	require.NoError(t, err, "any 32-byte key should be accepted at registration time")
+	err = mw.AddDomain("example.com", []Scheme{scheme}, base64.StdEncoding.EncodeToString(pub), time.Hour, "", "", nil, false, nil)
+	require.ErrorContains(t, err, "invalid session public key size")
 }
 
 func TestAddDomain_InvalidKeyDoesNotCorruptExistingConfig(t *testing.T) {

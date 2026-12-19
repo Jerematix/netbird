@@ -71,7 +71,7 @@ type Provider struct {
 	// user/group headers (e.g. Bedrock's X-Amzn-Bedrock-Request-Metadata) are
 	// stamped. Catalog ExtraHeaders (routing config) are unaffected.
 	MetadataDisabled bool `gorm:"column:metadata_disabled"`
-	// SessionPrivateKey + SessionPublicKey are the ed25519 keypair the
+	// SessionPrivateKey + SessionPublicKey are the ML-DSA-65 keypair the
 	// synthesised reverse-proxy service uses to sign / verify session
 	// JWTs after a successful OIDC handshake. Generated once on
 	// provider create and never rotated by the manager so existing

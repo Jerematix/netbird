@@ -2,9 +2,6 @@ package proxy
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"net"
 	"testing"
 	"time"
@@ -20,6 +17,7 @@ import (
 
 	proxymanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy/manager"
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
+	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
 	nbgrpc "github.com/netbirdio/netbird/management/internals/shared/grpc"
 	nbcache "github.com/netbirdio/netbird/management/server/cache"
 	"github.com/netbirdio/netbird/management/server/store"
@@ -61,10 +59,9 @@ func setupBYOPIntegrationTest(t *testing.T) *byopTestSetup {
 		require.NoError(t, testStore.SaveAccount(ctx, acc))
 	}
 
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	keyPair, err := sessionkey.GenerateKeyPair()
 	require.NoError(t, err)
-	pubKey := base64.StdEncoding.EncodeToString(pub)
-	privKey := base64.StdEncoding.EncodeToString(priv)
+	pubKey, privKey := keyPair.PublicKey, keyPair.PrivateKey
 
 	clusterA := "byop-a.proxy.test"
 	clusterB := "byop-b.proxy.test"

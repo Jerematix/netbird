@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"html"
@@ -14,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"filippo.io/mldsa"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 
@@ -52,7 +51,7 @@ type Scheme interface {
 // DomainConfig holds the authentication and restriction settings for a protected domain.
 type DomainConfig struct {
 	Schemes           []Scheme
-	SessionPublicKey  ed25519.PublicKey
+	SessionPublicKey  *mldsa.PublicKey
 	SessionExpiration time.Duration
 	AccountID         types.AccountID
 	ServiceID         types.ServiceID
@@ -508,11 +507,11 @@ func (mw *Middleware) handleOAuthCallbackError(w http.ResponseWriter, r *http.Re
 // carry a group the service allows, so a token cannot be replayed past the
 // group check that gated the login it came from.
 func (mw *Middleware) forwardWithSessionCookie(w http.ResponseWriter, r *http.Request, host string, config DomainConfig, next http.Handler) bool {
-	cookie, err := r.Cookie(auth.SessionCookieName)
-	if err != nil {
+	token := auth.SessionTokenFromCookies(r)
+	if token == "" {
 		return false
 	}
-	userID, email, method, groups, groupNames, err := auth.ValidateSessionJWT(cookie.Value, host, config.SessionPublicKey)
+	userID, email, method, groups, groupNames, err := auth.ValidateSessionJWT(token, host, config.SessionPublicKey)
 	if err != nil {
 		return false
 	}
@@ -612,7 +611,7 @@ func (mw *Middleware) tryTunnelPeer(w http.ResponseWriter, r *http.Request, host
 		return false, privateDenyStatus(r, resp)
 	}
 
-	setSessionCookie(w, resp.GetSessionToken(), config.SessionExpiration)
+	auth.SetSessionCookies(w, r, resp.GetSessionToken(), config.SessionExpiration)
 	if cd := proxy.CapturedDataFromContext(r.Context()); cd != nil {
 		cd.SetOrigin(proxy.OriginAuth)
 		cd.SetUserID(resp.GetUserId())
@@ -787,7 +786,7 @@ func (mw *Middleware) handleAuthenticatedToken(w http.ResponseWriter, r *http.Re
 	if result.MintedToken != "" {
 		cookieValue = result.MintedToken
 	}
-	setSessionCookie(w, cookieValue, config.SessionExpiration)
+	auth.SetSessionCookies(w, r, cookieValue, config.SessionExpiration)
 
 	// Redirect instead of forwarding the auth POST to the backend.
 	// The browser will follow with a GET carrying the new session cookie.
@@ -801,22 +800,6 @@ func (mw *Middleware) handleAuthenticatedToken(w http.ResponseWriter, r *http.Re
 	}
 	redirectURL := stripSessionTokenParam(r.URL)
 	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
-}
-
-// setSessionCookie writes a session cookie with secure defaults.
-func setSessionCookie(w http.ResponseWriter, token string, expiration time.Duration) {
-	if expiration == 0 {
-		expiration = auth.DefaultSessionExpiry
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     auth.SessionCookieName,
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(expiration.Seconds()),
-	})
 }
 
 // wasCredentialSubmitted checks if credentials were submitted for the given auth method.
@@ -844,14 +827,11 @@ func NewDomainConfig(domain string, schemes []Scheme, publicKeyB64 string, expir
 		AllowedGroups:     groupSet(allowedGroups),
 	}
 	if len(schemes) > 0 {
-		pubKeyBytes, err := base64.StdEncoding.DecodeString(publicKeyB64)
+		publicKey, err := auth.ParseSessionPublicKey(publicKeyB64)
 		if err != nil {
-			return DomainConfig{}, fmt.Errorf("decode session public key for domain %s: %w", domain, err)
+			return DomainConfig{}, fmt.Errorf("domain %s: %w", domain, err)
 		}
-		if len(pubKeyBytes) != ed25519.PublicKeySize {
-			return DomainConfig{}, fmt.Errorf("invalid session public key size for domain %s: got %d, want %d", domain, len(pubKeyBytes), ed25519.PublicKeySize)
-		}
-		config.SessionPublicKey = append(ed25519.PublicKey(nil), pubKeyBytes...)
+		config.SessionPublicKey = publicKey
 	}
 	for _, option := range opts {
 		if option == nil {
@@ -870,7 +850,6 @@ func NewDomainConfig(domain string, schemes []Scheme, publicKeyB64 string, expir
 // AddDomainConfig atomically publishes a validated domain configuration.
 func (mw *Middleware) AddDomainConfig(domain string, config DomainConfig) {
 	config.Schemes = append([]Scheme(nil), config.Schemes...)
-	config.SessionPublicKey = append(ed25519.PublicKey(nil), config.SessionPublicKey...)
 	config.AllowedGroups = cloneGroupSet(config.AllowedGroups)
 	mw.domainsMux.Lock()
 	defer mw.domainsMux.Unlock()
@@ -909,7 +888,7 @@ func (mw *Middleware) RemoveDomain(domain string) {
 
 // validateSessionToken validates a session token. OIDC tokens with a configured
 // validator go through gRPC for group access checks; other methods validate locally.
-func (mw *Middleware) validateSessionToken(ctx context.Context, host, token string, isCode bool, publicKey ed25519.PublicKey, method auth.Method) (*validationResult, error) {
+func (mw *Middleware) validateSessionToken(ctx context.Context, host, token string, isCode bool, publicKey *mldsa.PublicKey, method auth.Method) (*validationResult, error) {
 	if method == auth.MethodOIDC && mw.sessionValidator != nil {
 		req := &proto.ValidateSessionRequest{Domain: host}
 		if isCode {

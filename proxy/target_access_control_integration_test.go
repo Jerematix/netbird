@@ -2,9 +2,6 @@ package proxy
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +17,7 @@ import (
 
 	nbproxy "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/proxy"
 	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/service"
+	"github.com/netbirdio/netbird/management/internals/modules/reverseproxy/sessionkey"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/shared/hash/argon2id"
 	"github.com/netbirdio/netbird/shared/management/proto"
@@ -37,7 +35,7 @@ func targetAccessService(t *testing.T, upstreamURL string) *service.Service {
 
 	headerHash, err := argon2id.Hash(targetAccessSecret)
 	require.NoError(t, err)
-	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	keyPair, err := sessionkey.GenerateKeyPair()
 	require.NoError(t, err)
 
 	newTarget := func(path string, action service.TargetAccessAction) *service.Target {
@@ -63,8 +61,8 @@ func targetAccessService(t *testing.T, upstreamURL string) *service.Service {
 		Domain:            targetAccessDomain,
 		ProxyCluster:      targetAccessCluster,
 		Enabled:           true,
-		SessionPrivateKey: base64.StdEncoding.EncodeToString(privateKey),
-		SessionPublicKey:  base64.StdEncoding.EncodeToString(publicKey),
+		SessionPrivateKey: keyPair.PrivateKey,
+		SessionPublicKey:  keyPair.PublicKey,
 		Targets: []*service.Target{
 			newTarget("/", service.TargetAccessActionInherit),
 			newTarget("/public", service.TargetAccessActionBypass),

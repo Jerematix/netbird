@@ -196,6 +196,7 @@ func TestRewriteFunc_SessionCookieStripping(t *testing.T) {
 	t.Run("preserves other cookies", func(t *testing.T) {
 		pr := newProxyRequest(t, "http://example.com/", "1.2.3.4:5000")
 		pr.In.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "jwt-token"})
+		pr.In.AddCookie(&http.Cookie{Name: auth.SessionCookieName + "_1", Value: "second part"})
 		pr.In.AddCookie(&http.Cookie{Name: "app_session", Value: "app-value"})
 		pr.In.AddCookie(&http.Cookie{Name: "tracking", Value: "track-value"})
 
@@ -208,7 +209,7 @@ func TestRewriteFunc_SessionCookieStripping(t *testing.T) {
 		}
 		assert.Contains(t, cookieNames, "app_session", "non-proxy cookies should be preserved")
 		assert.Contains(t, cookieNames, "tracking", "non-proxy cookies should be preserved")
-		assert.NotContains(t, cookieNames, auth.SessionCookieName, "proxy cookie must be stripped")
+		assert.Len(t, cookieNames, 2, "every part of the proxy cookie must be stripped")
 	})
 
 	t.Run("handles request with no cookies", func(t *testing.T) {

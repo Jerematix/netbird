@@ -1,17 +1,18 @@
 package sessionkey
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"time"
 
+	"filippo.io/mldsa"
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/netbirdio/netbird/proxy/auth"
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
+// KeyPair is an ML-DSA-65 (FIPS 204) key pair, base64 encoded. The private key is its 32 byte seed.
 type KeyPair struct {
 	PrivateKey string
 	PublicKey  string
@@ -37,14 +38,14 @@ type Claims struct {
 }
 
 func GenerateKeyPair() (*KeyPair, error) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	priv, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
-		return nil, fmt.Errorf("generate ed25519 key: %w", err)
+		return nil, fmt.Errorf("generate ML-DSA-65 key: %w", err)
 	}
 
 	return &KeyPair{
-		PrivateKey: base64.StdEncoding.EncodeToString(priv),
-		PublicKey:  base64.StdEncoding.EncodeToString(pub),
+		PrivateKey: base64.StdEncoding.EncodeToString(priv.Bytes()),
+		PublicKey:  base64.StdEncoding.EncodeToString(priv.PublicKey().Bytes()),
 	}, nil
 }
 
@@ -60,11 +61,10 @@ func SignToken(privKeyB64, userID, email, domain string, method auth.Method, gro
 		return "", fmt.Errorf("decode private key: %w", err)
 	}
 
-	if len(privKeyBytes) != ed25519.PrivateKeySize {
-		return "", fmt.Errorf("invalid private key size: got %d, want %d", len(privKeyBytes), ed25519.PrivateKeySize)
+	privKey, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), privKeyBytes)
+	if err != nil {
+		return "", fmt.Errorf("parse private key: %w", err)
 	}
-
-	privKey := ed25519.PrivateKey(privKeyBytes)
 
 	now := time.Now()
 	claims := Claims{
@@ -82,7 +82,7 @@ func SignToken(privKeyB64, userID, email, domain string, method auth.Method, gro
 		GroupNames: append([]string(nil), groupNames...),
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
+	token := jwt.NewWithClaims(nbjwt.SigningMethodMLDSA65, claims)
 	signedToken, err := token.SignedString(privKey)
 	if err != nil {
 		return "", fmt.Errorf("sign token: %w", err)

@@ -26,6 +26,10 @@ var mldsaSigningMethods = map[string]*signingMethodMLDSA{
 	"ML-DSA-87": {name: "ML-DSA-87", params: mldsa.MLDSA87()},
 }
 
+// SigningMethodMLDSA65 signs and verifies with ML-DSA-65, the FIPS 204 parameter set for NIST
+// security category 3. Keys are *mldsa.PrivateKey and *mldsa.PublicKey.
+var SigningMethodMLDSA65 jwt.SigningMethod = mldsaSigningMethods["ML-DSA-65"]
+
 func init() {
 	for alg, method := range mldsaSigningMethods {
 		jwt.RegisterSigningMethod(alg, func() jwt.SigningMethod { return method })
@@ -53,8 +57,7 @@ func (m *signingMethodMLDSA) Verify(signingString string, sig []byte, key interf
 	return nil
 }
 
-// Sign signs signingString with an empty context. The validator never signs; this
-// completes jwt.SigningMethod and lets tests mint tokens.
+// Sign signs signingString with an empty context.
 func (m *signingMethodMLDSA) Sign(signingString string, key interface{}) ([]byte, error) {
 	priv, ok := key.(*mldsa.PrivateKey)
 	if !ok || priv == nil {

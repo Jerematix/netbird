@@ -767,13 +767,13 @@ func (p *ReverseProxy) setUntrustedForwardingHeaders(r *httputil.ProxyRequest, c
 	r.Out.Header.Set("X-Forwarded-Port", extractForwardedPort(r.In.Host, proto))
 }
 
-// stripSessionCookie removes the proxy's session cookie from the outgoing
+// stripSessionCookie removes the proxy's session cookies from the outgoing
 // request while preserving all other cookies.
 func stripSessionCookie(r *httputil.ProxyRequest) {
 	cookies := r.In.Cookies()
 	r.Out.Header.Del("Cookie")
 	for _, c := range cookies {
-		if c.Name != auth.SessionCookieName {
+		if !auth.IsSessionCookie(c.Name) {
 			r.Out.AddCookie(c)
 		}
 	}

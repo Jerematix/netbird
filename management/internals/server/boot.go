@@ -119,6 +119,10 @@ func (s *BaseServer) Store() store.Store {
 			store.SetFieldEncrypt(fieldEncrypt)
 		}
 
+		if err := store.ReplaceLegacySessionKeys(context.Background()); err != nil {
+			log.Fatalf("failed to replace legacy session keys: %v", err)
+		}
+
 		return store
 	})
 }

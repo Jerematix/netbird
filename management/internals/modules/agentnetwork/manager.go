@@ -25,7 +25,7 @@ import (
 	"github.com/netbirdio/netbird/shared/management/status"
 )
 
-// ensureSessionKeys mints an ed25519 session keypair on the provider
+// ensureSessionKeys mints an ML-DSA-65 session keypair on the provider
 // when one is missing. Idempotent: skips when both fields are already
 // populated (e.g. update or migrated rows). The keys are used by the
 // synthesised reverse-proxy service to sign / verify session JWTs

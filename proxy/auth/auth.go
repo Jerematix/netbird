@@ -3,12 +3,15 @@
 package auth
 
 import (
-	"crypto/ed25519"
 	"crypto/tls"
+	"encoding/base64"
 	"fmt"
 	"time"
 
+	"filippo.io/mldsa"
 	"github.com/golang-jwt/jwt/v5"
+
+	nbjwt "github.com/netbirdio/netbird/shared/auth/jwt"
 )
 
 type Method string
@@ -59,22 +62,35 @@ func ResolveProto(forwardedProto string, conn *tls.ConnectionState) string {
 	}
 }
 
+// ParseSessionPublicKey decodes a service's base64 encoded ML-DSA-65 (FIPS 204) session key.
+func ParseSessionPublicKey(publicKeyB64 string) (*mldsa.PublicKey, error) {
+	raw, err := base64.StdEncoding.DecodeString(publicKeyB64)
+	if err != nil {
+		return nil, fmt.Errorf("decode session public key: %w", err)
+	}
+	if len(raw) != mldsa.MLDSA65PublicKeySize {
+		return nil, fmt.Errorf("invalid session public key size: got %d, want %d", len(raw), mldsa.MLDSA65PublicKeySize)
+	}
+	key, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse session public key: %w", err)
+	}
+	return key, nil
+}
+
 // ValidateSessionJWT validates a session JWT and returns the user ID, the
 // user's email (when carried), the authentication method, any embedded
 // group memberships, and the parallel group display names. email,
 // groups, and groupNames may be empty for tokens minted before those
 // claims were introduced. groupNames pairs positionally with groups.
-func ValidateSessionJWT(tokenString, domain string, publicKey ed25519.PublicKey) (userID, email, method string, groups, groupNames []string, err error) {
+func ValidateSessionJWT(tokenString, domain string, publicKey *mldsa.PublicKey) (userID, email, method string, groups, groupNames []string, err error) {
 	if publicKey == nil {
 		return "", "", "", nil, nil, fmt.Errorf("no public key configured for domain")
 	}
 
 	token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodEd25519); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-		}
 		return publicKey, nil
-	}, jwt.WithAudience(domain), jwt.WithIssuer(SessionJWTIssuer), jwt.WithStrictDecoding())
+	}, jwt.WithValidMethods([]string{nbjwt.SigningMethodMLDSA65.Alg()}), jwt.WithAudience(domain), jwt.WithIssuer(SessionJWTIssuer), jwt.WithStrictDecoding())
 	if err != nil {
 		return "", "", "", nil, nil, fmt.Errorf("parse token: %w", err)
 	}

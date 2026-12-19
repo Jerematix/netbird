@@ -2,9 +2,6 @@ package grpc
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -171,9 +168,9 @@ func createStatusTestUsers(t *testing.T, ctx context.Context, testStore store.St
 
 func generateSessionKeyPair(t *testing.T) (string, string) {
 	t.Helper()
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	pair, err := sessionkey.GenerateKeyPair()
 	require.NoError(t, err)
-	return base64.StdEncoding.EncodeToString(pub), base64.StdEncoding.EncodeToString(priv)
+	return pair.PublicKey, pair.PrivateKey
 }
 
 func createSessionToken(t *testing.T, privKeyB64, userID, domain string) string {
@@ -463,7 +460,7 @@ func TestGenerateSessionToken_UserInAllowedGroupGetsTokenWithGroups(t *testing.T
 	require.NoError(t, err)
 	require.NotEmpty(t, token)
 
-	pubKey, err := base64.StdEncoding.DecodeString(svc.SessionPublicKey)
+	pubKey, err := auth.ParseSessionPublicKey(svc.SessionPublicKey)
 	require.NoError(t, err)
 
 	userID, _, method, groups, _, err := auth.ValidateSessionJWT(token, "restricted-proxy.example.com", pubKey)
@@ -736,7 +733,7 @@ func TestGenerateSessionToken_EmailFallsBackToIdP(t *testing.T) {
 	token, err := setup.proxyService.GenerateSessionToken(ctx, "restricted-proxy.example.com", "allowedUserId", auth.MethodOIDC)
 	require.NoError(t, err)
 
-	pubKey, err := base64.StdEncoding.DecodeString(svc.SessionPublicKey)
+	pubKey, err := auth.ParseSessionPublicKey(svc.SessionPublicKey)
 	require.NoError(t, err)
 
 	_, email, _, _, _, err := auth.ValidateSessionJWT(token, "restricted-proxy.example.com", pubKey)
@@ -761,7 +758,7 @@ func TestGenerateSessionToken_IdPFailureStillIssuesToken(t *testing.T) {
 	token, err := setup.proxyService.GenerateSessionToken(ctx, "restricted-proxy.example.com", "allowedUserId", auth.MethodOIDC)
 	require.NoError(t, err)
 
-	pubKey, err := base64.StdEncoding.DecodeString(svc.SessionPublicKey)
+	pubKey, err := auth.ParseSessionPublicKey(svc.SessionPublicKey)
 	require.NoError(t, err)
 
 	userID, email, _, _, _, err := auth.ValidateSessionJWT(token, "restricted-proxy.example.com", pubKey)

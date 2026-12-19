@@ -2056,16 +2056,16 @@ func deniedSessionResponse(reason string) *proto.ValidateSessionResponse {
 // key and returns the user and email it was minted for, or the reason it
 // cannot be trusted.
 func sessionTokenSubject(domain string, service *rpservice.Service, sessionToken string) (userID, email, deniedReason string) {
-	pubKeyBytes, err := base64.StdEncoding.DecodeString(service.SessionPublicKey)
+	publicKey, err := proxyauth.ParseSessionPublicKey(service.SessionPublicKey)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"domain": domain,
 			"error":  err.Error(),
-		}).Error("ValidateSession: decode public key")
+		}).Error("ValidateSession: parse public key")
 		return "", "", "invalid_service_config"
 	}
 
-	userID, email, _, _, _, err = proxyauth.ValidateSessionJWT(sessionToken, domain, pubKeyBytes)
+	userID, email, _, _, _, err = proxyauth.ValidateSessionJWT(sessionToken, domain, publicKey)
 	if err != nil {
 		log.WithFields(log.Fields{
 			"domain": domain,

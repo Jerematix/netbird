@@ -309,7 +309,7 @@ func filterEnabledPolicies(policies []*types.Policy) []*types.Policy {
 	return out
 }
 
-// backfillProviderSessionKeys mints an ed25519 session keypair on a
+// backfillProviderSessionKeys mints an ML-DSA-65 session keypair on a
 // provider row that doesn't have one yet (rows created before the
 // keys were persistent fields) and persists it via the store so
 // subsequent cycles get stable keys.
