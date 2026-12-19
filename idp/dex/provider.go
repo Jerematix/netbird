@@ -214,6 +214,7 @@ func getSigner(ctx context.Context, stor storage.Storage, yamlConfig *YAMLConfig
 
 	localSignerConfig := &signer.LocalConfig{
 		KeysRotationPeriod: "720h", // 30 Days
+		Algorithm:          jose.SignatureAlgorithm(yamlConfig.SigningAlgorithm),
 	}
 
 	if yamlConfig.Expiry.SigningKeys != "" {

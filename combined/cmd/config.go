@@ -14,6 +14,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
+	"github.com/netbirdio/netbird/idp/dex"
 	nbconfig "github.com/netbirdio/netbird/management/internals/server/config"
 	"github.com/netbirdio/netbird/management/server/idp"
 	"github.com/netbirdio/netbird/management/server/types"
@@ -182,6 +183,8 @@ type AuthConfig struct {
 	Owner                           *AuthOwnerConfig  `yaml:"owner,omitempty"`
 	DashboardPostLogoutRedirectURIs []string          `yaml:"dashboardPostLogoutRedirectURIs"`
 	GrantTypes                      []string          `yaml:"grantTypes"`
+	SigningAlgorithm                string            `yaml:"signingAlgorithm"`
+	StaticConnectors                []dex.Connector   `yaml:"staticConnectors"`
 }
 
 // AuthStorageConfig contains auth storage settings
@@ -669,6 +672,8 @@ func (c *CombinedConfig) buildEmbeddedIdPConfig(mgmt ManagementConfig) (*idp.Emb
 		CLIRedirectURIs:                 mgmt.Auth.CLIRedirectURIs,
 		DashboardPostLogoutRedirectURIs: mgmt.Auth.DashboardPostLogoutRedirectURIs,
 		GrantTypes:                      mgmt.Auth.GrantTypes,
+		SigningAlgorithm:                mgmt.Auth.SigningAlgorithm,
+		StaticConnectors:                mgmt.Auth.StaticConnectors,
 	}
 
 	if mgmt.Auth.Owner != nil && mgmt.Auth.Owner.Email != "" {

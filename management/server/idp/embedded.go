@@ -86,6 +86,10 @@ type EmbeddedIdPConfig struct {
 	// GrantTypes restricts allowed OAuth2 grants; empty means all (Dex default). Omit the
 	// device_code grant to disable the device flow; keep authorization_code and refresh_token.
 	GrantTypes []string
+	// SigningAlgorithm is the JWS algorithm for tokens the embedded IdP issues: RS256
+	// (default), ES256, or ML-DSA-44, ML-DSA-65 and ML-DSA-87 on Go 1.27 builds. A change
+	// takes effect with the next signing key rotation.
+	SigningAlgorithm string
 }
 
 // EmbeddedStorageConfig holds storage configuration for the embedded IdP.
@@ -177,7 +181,8 @@ func (c *EmbeddedIdPConfig) ToYAMLConfig() (*dex.YAMLConfig, error) {
 	redirectURIs = append(redirectURIs, dashboardRedirectURIs...)
 
 	cfg := &dex.YAMLConfig{
-		Issuer: c.Issuer,
+		Issuer:           c.Issuer,
+		SigningAlgorithm: c.SigningAlgorithm,
 		Storage: dex.Storage{
 			Type:   c.Storage.Type,
 			Config: storageConfig,
